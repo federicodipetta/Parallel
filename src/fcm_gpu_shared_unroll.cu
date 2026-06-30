@@ -6,6 +6,7 @@
 #include <cmath>
 
 #define Dim 41
+#define Kl 22
 
 #define CUDA_CHECK(call)                                            \
     do                                                              \
@@ -37,6 +38,11 @@ __global__ void kernel_compute_distances(const float *__restrict__ data,
     const float *x = data + (size_t)i * D;
     float *di = dist + (size_t)i * K;
 
+    // Reduce the number of access to global memory by copying x to local memory
+    float x_local[Dim];
+    for (int d = 0; d < Dim; ++d)
+        x_local[d] = x[d];
+
     for (int j = 0; j < K; ++j)
     {
         const float *c = C + (size_t)j * D;
@@ -44,7 +50,7 @@ __global__ void kernel_compute_distances(const float *__restrict__ data,
 #pragma unroll
         for (int d = 0; d < Dim; ++d)
         {
-            float diff = x[d] - c[d];
+            float diff = x_local[d] - c[d];
             s += diff * diff;
         }
         di[j] = (s < 1e-10f) ? 1e-10f : s;
@@ -68,11 +74,16 @@ __global__ void kernel_update_memberships(const float *__restrict__ dist,
     const float *di = dist + (size_t)i * K;
     float *ui = U + (size_t)i * K;
 
+    // Reduce the number of access to global memory by copying di to local memory
+    float di_local[Kl];
+    for (int j = 0; j < K; ++j)
+        di_local[j] = di[j];
+
     for (int j = 0; j < K; ++j)
     {
         float sum = 0.0f;
         for (int kk = 0; kk < K; ++kk)
-            sum += powf(di[j] / di[kk], exponent);
+            sum += powf(di_local[j] / di_local[kk], exponent);
         ui[j] = 1.0f / sum;
     }
 }
@@ -102,6 +113,11 @@ __global__ void kernel_accumulate_centroids(const float *__restrict__ data,
     const float *x = data + (size_t)i * D;
     const float *u = U + (size_t)i * K;
 
+    float x_local[Dim];
+    // Reduce the number of access to global memory by copying x to local memory
+    for (int d = 0; d < Dim; ++d)
+        x_local[d] = x[d];
+
     for (int j = 0; j < K; ++j)
     {
         float w = powf(u[j], m);
@@ -109,7 +125,7 @@ __global__ void kernel_accumulate_centroids(const float *__restrict__ data,
         float *nj = num + (size_t)j * D;
 #pragma unroll
         for (int d = 0; d < Dim; ++d)
-            atomicAdd(&nj[d], w * x[d]);
+            atomicAdd(&nj[d], w * x_local[d]);
     }
 }
 
@@ -150,6 +166,12 @@ __global__ void kernel_accumulate_centroids_shared(const float *__restrict__ dat
     {
         const float *x = data + (size_t)i * D;
         const float *u = U + (size_t)i * K;
+
+        float x_local[Dim];
+        // Reduce the number of access to global memory by copying x to local memory
+        for (int d = 0; d < Dim; ++d)
+            x_local[d] = x[d];
+
         for (int j = 0; j < K; ++j)
         {
             float w = powf(u[j], m);
@@ -157,7 +179,7 @@ __global__ void kernel_accumulate_centroids_shared(const float *__restrict__ dat
             float *nj = s_num + (size_t)j * D;
 #pragma unroll
             for (int d = 0; d < Dim; ++d)
-                atomicAdd(&nj[d], w * x[d]); // atomic su shared, non su globale
+                atomicAdd(&nj[d], w * x_local[d]); // atomic su shared, non su globale
         }
     }
     __syncthreads();
@@ -223,6 +245,12 @@ double fcm_gpu_run(const float *data, int N, int D, int K, float m,
     if (D != Dim)
     {
         fprintf(stderr, "[fcm_gpu] Errore: D=%d > %d (Dim) non supportato.\n", D, Dim);
+        std::exit(1);
+    }
+
+    if (K > Kl)
+    {
+        fprintf(stderr, "[fcm_gpu] Errore: K=%d > %d (Kl) non supportato.\n", K, Kl);
         std::exit(1);
     }
 
