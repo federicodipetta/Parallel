@@ -6,7 +6,7 @@
 #include <cmath>
 
 #define Dim 41
-#define Kl 22
+#define Kl 23
 
 #define CUDA_CHECK(call)                                            \
     do                                                              \
@@ -244,13 +244,13 @@ double fcm_gpu_run(const float *data, int N, int D, int K, float m,
     unsigned int *d_max_bits = nullptr;
     if (D != Dim)
     {
-        fprintf(stderr, "[fcm_gpu] Errore: D=%d > %d (Dim) non supportato.\n", D, Dim);
+        fprintf(stderr, "[fcm_gpu] Error: D=%d > %d (Dim) not supported.\n", D, Dim);
         std::exit(1);
     }
 
     if (K > Kl)
     {
-        fprintf(stderr, "[fcm_gpu] Errore: K=%d > %d (Kl) non supportato.\n", K, Kl);
+        fprintf(stderr, "[fcm_gpu] Error: K=%d > %d (Kl) not supported.\n", K, Kl);
         std::exit(1);
     }
 
@@ -288,9 +288,9 @@ double fcm_gpu_run(const float *data, int N, int D, int K, float m,
     if (shared_bytes > (size_t)max_optin)
     {
         fprintf(stderr,
-                "[fcm_gpu] Attenzione: K*D=%d richiede %zu byte di shared memory, "
-                "ma il massimo disponibile su questa GPU e' %d byte. "
-                "Ricado sulla versione atomica semplice per i centroidi.\n",
+                "[fcm_gpu] Warning: K*D=%d requires %zu bytes of shared memory, "
+                "but the maximum available on this GPU is %d bytes. "
+                "Falling back to the simple atomic version for the centroids.\n",
                 K * D, shared_bytes, max_optin);
         std::exit(1);
     }
