@@ -1,11 +1,9 @@
 /**
- * kdd_parser.hpp
- * ══════════════════════════════════════════════════════════════════════
- * Parser header-only per KDD Cup 1999 Network Intrusion Detection Dataset
+ * Parser for KDD Cup 1999 Network Intrusion Detection Dataset
  *
- * Formato: CSV senza header, 41 feature + 1 label opzionale
+ * Format: CSV without header, 41 feature + 1 label optional
  *
- * Colonne (0-indexed):
+ * Column (0-indexed):
  *   0       duration          int
  *   1       protocol_type     string  { tcp, udp, icmp }
  *   2       service           string  { http, ftp, smtp, ... ~70 valori }
@@ -16,21 +14,12 @@
  *   12-21   vari contatori    int
  *   22-30   rate features     float
  *   31-40   host rate features float
- *   41      label             string  (opzionale, es. "normal.", "neptune.")
+ *   41      label             string  (optional, e.g., "normal.", "neptune.")
  *
- * Variabili categoriche encode:
- *   protocol_type : tcp=0, udp=1, icmp=2
- *   service       : mappatura automatica in ordine di prima apparizione
- *   flag          : SF=0, S0=1, REJ=2, RSTO=3, ...
- *
- * Uso:
+ * Usage:
  *   KDDParser parser;
  *   parser.load("kddcup.data", true);   // true = cattura label
  *   DataMatrix dm = parser.to_matrix(); // float[N×D], D=41 o 42
- *
- * Compile:
- *   g++ -O3 -std=c++17 -o test test_parser.cpp
- * ══════════════════════════════════════════════════════════════════════
  */
 
 #include <algorithm>
@@ -47,13 +36,13 @@
 #include <vector>
 
 // ─────────────────────────────────────────────────────────────────────
-// Strutture dati
+// Structs
 // ─────────────────────────────────────────────────────────────────────
 
-/** Una singola riga del dataset (valori ancora raw/tipizzati) */
+/** A Single dataset row (raw) */
 struct KDDRecord
 {
-    // Feature numeriche intere (col 0,4,5,6..21,31,32)
+
     int duration;
     int src_bytes;
     int dst_bytes;
@@ -107,7 +96,7 @@ struct KDDRecord
     KDDRecord() : label_id(-1) {}
 };
 
-/** Matrice float pronta per il clustering */
+/** Data matrix ready for clustering */
 struct DataMatrix
 {
     float *data;        // [N × D] row-major
@@ -151,7 +140,7 @@ struct DataMatrix
 };
 
 // ─────────────────────────────────────────────────────────────────────
-// Indici colonne (per riferimento rapido)
+// Column indices (for quick reference)
 // ─────────────────────────────────────────────────────────────────────
 static const char *KDD_COL_NAMES[41] = {
     /*  0 */ "duration",
@@ -198,20 +187,17 @@ static const char *KDD_COL_NAMES[41] = {
 };
 
 // ─────────────────────────────────────────────────────────────────────
-// Classe parser
+// Parser class
 // ─────────────────────────────────────────────────────────────────────
 class KDDParser
 {
 public:
-    // ── Opzioni ───────────────────────────────────────────────────────
-    bool verbose = true;     // stampa progresso
-    bool load_labels = true; // cattura colonna label (col 41)
+    bool verbose = true;
+    bool load_labels = true;
     char delimiter = ',';
 
-    // ── Dati grezzi letti ─────────────────────────────────────────────
     std::vector<KDDRecord> records;
 
-    // ── Mappe categoriche (costruite durante il parsing) ──────────────
     std::unordered_map<std::string, int> protocol_map;
     std::unordered_map<std::string, int> service_map;
     std::unordered_map<std::string, int> flag_map;
@@ -222,38 +208,31 @@ public:
     std::vector<std::string> flag_names;
     std::vector<std::string> label_names;
 
-    // ── Statistiche parse ─────────────────────────────────────────────
     size_t lines_read = 0;
     size_t lines_skipped = 0;
     double parse_ms = 0.0;
 
-    // ─────────────────────────────────────────────────────────────────
-    // Costruttore
-    // ─────────────────────────────────────────────────────────────────
     KDDParser()
     {
-        // Pre-popola le mappe con i valori noti del KDD Cup '99
-        // così l'encoding è stabile anche su file parziali
+        // Pre-register known categorical values for stability and consistency across runs with different max_rows.
 
-        // protocol_type
-        _register(protocol_map, protocol_names, "tcp");  // 0
-        _register(protocol_map, protocol_names, "udp");  // 1
-        _register(protocol_map, protocol_names, "icmp"); // 2
+        _register(protocol_map, protocol_names, "tcp");
+        _register(protocol_map, protocol_names, "udp");
+        _register(protocol_map, protocol_names, "icmp");
 
         // flag
-        _register(flag_map, flag_names, "SF");     // 0  — normal
-        _register(flag_map, flag_names, "S0");     // 1
-        _register(flag_map, flag_names, "REJ");    // 2
-        _register(flag_map, flag_names, "RSTO");   // 3
-        _register(flag_map, flag_names, "RSTR");   // 4
-        _register(flag_map, flag_names, "SH");     // 5
-        _register(flag_map, flag_names, "S1");     // 6
-        _register(flag_map, flag_names, "S2");     // 7
-        _register(flag_map, flag_names, "S3");     // 8
-        _register(flag_map, flag_names, "OTH");    // 9
-        _register(flag_map, flag_names, "RSTOS0"); // 10
+        _register(flag_map, flag_names, "SF");
+        _register(flag_map, flag_names, "S0");
+        _register(flag_map, flag_names, "REJ");
+        _register(flag_map, flag_names, "RSTO");
+        _register(flag_map, flag_names, "RSTR");
+        _register(flag_map, flag_names, "SH");
+        _register(flag_map, flag_names, "S1");
+        _register(flag_map, flag_names, "S2");
+        _register(flag_map, flag_names, "S3");
+        _register(flag_map, flag_names, "OTH");
+        _register(flag_map, flag_names, "RSTOS0");
 
-        // service: i più comuni — nuovi vengono aggiunti dinamicamente
         for (const char *s : {
                  "http", "smtp", "finger", "domain_u", "auth", "telnet", "ftp",
                  "eco_i", "ntp_u", "ecr_i", "other", "private", "pop_3", "ftp_data",
@@ -270,7 +249,6 @@ public:
             _register(service_map, service_names, s);
         }
 
-        // label — le 23 classi del KDD Cup '99
         for (const char *l : {
                  "normal.",
                  "neptune.", "smurf.", "pod.", "teardrop.", "back.", "land.",
@@ -283,14 +261,11 @@ public:
         }
     }
 
-    // ─────────────────────────────────────────────────────────────────
-    // load() — legge il file e popola records[]
-    // ─────────────────────────────────────────────────────────────────
     /**
-     * @param filepath     percorso al file CSV
-     * @param with_labels  true = il file ha la colonna 41 con la label
-     *                     false = file unlabeled (41 colonne totali)
-     * @param max_rows     0 = leggi tutto; >0 = leggi solo i primi N
+     * @param filepath     CSV file path (no header)
+     * @param with_labels  true = if the file has labels
+     *                     false = if file is unlabeled (41 columns total)
+     * @param max_rows     0 for all rows; >0 for first N rows only
      */
     void load(const std::string &filepath,
               bool with_labels = true,
@@ -304,7 +279,7 @@ public:
 
         auto t0 = _now();
         records.clear();
-        records.reserve(500'000); // KDD full ha ~5M righe
+        records.reserve(500'000);
 
         std::string line;
         lines_read = lines_skipped = 0;
@@ -313,7 +288,6 @@ public:
         {
             if (line.empty() || line[0] == '#')
                 continue;
-            // rimuovi '\r' (file Windows)
             if (!line.empty() && line.back() == '\r')
                 line.pop_back();
 
@@ -326,8 +300,8 @@ public:
             {
                 ++lines_skipped;
                 if (verbose && lines_skipped <= 5)
-                    std::cerr << "[KDDParser] Riga " << lines_read
-                              << " malformata, skip: " << line.substr(0, 60) << "\n";
+                    std::cerr << "[KDDParser] row " << lines_read
+                              << " malformed, skip: " << line.substr(0, 60) << "\n";
                 continue;
             }
             records.push_back(std::move(rec));
@@ -337,18 +311,15 @@ public:
 
         if (verbose)
         {
-            std::cout << "[KDDParser] Lette " << records.size() << " righe"
+            std::cout << "[KDDParser] Read " << records.size() << " rows"
                       << "  (skip=" << lines_skipped << ")"
                       << "  in " << parse_ms << " ms\n";
             _print_stats();
         }
     }
 
-    // ─────────────────────────────────────────────────────────────────
-    // to_matrix() — converte records in float[N×D]
-    // ─────────────────────────────────────────────────────────────────
     /**
-     * Ordine colonne nella matrice output (D=41):
+     * Order of columns in the output matrix (D=41):
      *   [0]     duration
      *   [1]     protocol_type  (encoded 0/1/2)
      *   [2]     service        (encoded 0..N_service)
@@ -358,16 +329,15 @@ public:
      *   [6-21]  feature intere rimanenti
      *   [22-40] feature float
      *
-     * @param normalize   applica z-score per colonna (consigliato per K-Means)
-     * @param log_scale   applica log1p alle colonne con range ampio (bytes, count)
-     *                    prima della normalizzazione
+     * @param normalize   applies z-score per column
+     * @param log_scale   applies log1p to columns with wide range before normalization
      */
     DataMatrix to_matrix(bool normalize = true,
                          bool log_scale = true) const
     {
         const int N = (int)records.size();
         const int D = 41;
-        assert(N > 0 && "Nessun record: chiama load() prima");
+        assert(N > 0 && "to_matrix() called on empty records, call load() first");
 
         DataMatrix dm;
         dm.N = N;
@@ -379,7 +349,6 @@ public:
         dm.flag_names = flag_names;
         dm.label_names = label_names;
 
-        // ── Converti ogni record in riga float ────────────────────────
         for (int i = 0; i < N; ++i)
         {
             const KDDRecord &r = records[i];
@@ -431,9 +400,9 @@ public:
                 dm.label_ids[i] = r.label_id;
         }
 
-        // ── Log1p su colonne con range ampio ──────────────────────────
+        // log1p scaling for columns with wide range
         // src_bytes, dst_bytes, num_compromised, num_root, count, srv_count,
-        // dst_host_count, dst_host_srv_count possono arrivare a milioni
+        // dst_host_count, dst_host_srv_count
         if (log_scale)
         {
             static const int log_cols[] = {
@@ -455,16 +424,16 @@ public:
                     dm.data[i * D + c] = std::log1p(dm.data[i * D + c]);
             }
             if (verbose)
-                std::cout << "[KDDParser] log1p applicato alle colonne ad alto range\n";
+                std::cout << "[KDDParser] log1p applied to columns with wide range\n";
         }
 
-        // ── Z-score normalizzazione ───────────────────────────────────
+        // Z-score normalization
         if (normalize)
         {
             dm.col_mean.resize(D, 0.0f);
             dm.col_std.resize(D, 1.0f);
 
-            // Calcola medie
+            // Calculate means
             for (int c = 0; c < D; ++c)
             {
                 double s = 0.0;
@@ -472,7 +441,7 @@ public:
                     s += dm.data[i * D + c];
                 dm.col_mean[c] = (float)(s / N);
             }
-            // Calcola std
+            // Calculate std
             for (int c = 0; c < D; ++c)
             {
                 double s2 = 0.0;
@@ -484,7 +453,7 @@ public:
                 }
                 dm.col_std[c] = (float)std::sqrt(s2 / N + 1e-8);
             }
-            // Applica
+            // Apply normalization
             for (int i = 0; i < N; ++i)
                 for (int c = 0; c < D; ++c)
                     dm.data[i * D + c] =
@@ -492,29 +461,24 @@ public:
 
             dm.normalized = true;
             if (verbose)
-                std::cout << "[KDDParser] Normalizzazione z-score applicata\n";
+                std::cout << "[KDDParser] Z-score normalization applied\n";
         }
 
         return dm;
     }
 
-    // ─────────────────────────────────────────────────────────────────
-    // Utilità pubbliche
-    // ─────────────────────────────────────────────────────────────────
-
-    /** Distribuzione delle label nel dataset caricato */
+    /** Label distribution */
     void print_label_distribution() const
     {
         if (!load_labels)
         {
-            std::cout << "Labels non caricate\n";
+            std::cout << "Labels not loaded\n";
             return;
         }
         std::unordered_map<int, int> cnt;
         for (auto &r : records)
             cnt[r.label_id]++;
-        std::cout << "\nDistribuzione label (" << records.size() << " righe):\n";
-        // ordina per frequenza
+        std::cout << "\nDistribution label (" << records.size() << " rows):\n";
         std::vector<std::pair<int, int>> sorted(cnt.begin(), cnt.end());
         std::sort(sorted.begin(), sorted.end(),
                   [](auto &a, auto &b)
@@ -530,7 +494,7 @@ public:
         }
     }
 
-    /** Ritorna le label uniche presenti (per scegliere K nel clustering) */
+    /** Returns the unique labels present in the dataset (for choosing K in clustering) */
     std::vector<std::string> unique_labels() const
     {
         std::vector<bool> seen(label_names.size(), false);
@@ -544,7 +508,7 @@ public:
         return out;
     }
 
-    /** Salva la matrice su file binario (ricaricabile senza re-parsing) */
+    /** Saves the matrix to a binary file (loadable without re-parsing) */
     void save_binary(const DataMatrix &dm, const std::string &path) const
     {
         std::ofstream f(path, std::ios::binary);
@@ -555,17 +519,17 @@ public:
         if (dm.label_ids)
             f.write(reinterpret_cast<const char *>(dm.label_ids),
                     (size_t)dm.N * sizeof(int32_t));
-        std::cout << "[KDDParser] Matrice salvata: " << path
+        std::cout << "[KDDParser] Matrix saved: " << path
                   << "  (" << dm.N << "×" << dm.D << ")\n";
     }
 
-    /** Carica matrice da file binario (bypass del CSV parsing) */
+    /** Loads matrix from binary file (bypassing CSV parsing) */
     static DataMatrix load_binary(const std::string &path,
                                   bool has_labels = true)
     {
         std::ifstream f(path, std::ios::binary);
         if (!f.is_open())
-            throw std::runtime_error("Impossibile aprire: " + path);
+            throw std::runtime_error("Unable to open: " + path);
         DataMatrix dm;
         f.read(reinterpret_cast<char *>(&dm.N), sizeof(int));
         f.read(reinterpret_cast<char *>(&dm.D), sizeof(int));
@@ -578,7 +542,7 @@ public:
             f.read(reinterpret_cast<char *>(dm.label_ids),
                    (size_t)dm.N * sizeof(int32_t));
         }
-        std::cout << "[KDDParser] Matrice caricata: " << path
+        std::cout << "[KDDParser] Matrix loaded: " << path
                   << "  (" << dm.N << "x" << dm.D << ")\n";
         return dm;
     }
@@ -587,16 +551,16 @@ public:
 private:
     // ─────────────────────────────────────────────────────────────────────
 
-    // ── Parsing di una singola riga ───────────────────────────────────
+    // ── Parsing of a single line ───────────────────────────────────
     bool _parse_line(const std::string &line, KDDRecord &rec)
     {
-        // Split veloce senza allocare un vettore di stringhe:
-        // usa string_view-like con puntatori alla riga originale
+        // Fast split without allocating a vector of strings:
+        // use string_view-like with pointers to the original line
         const char *p = line.c_str();
         const char *end = p + line.size();
 
-        // col[i] = {start, len} all'interno di 'line'
-        // Il KDD ha esattamente 41 o 42 colonne
+        // col[i] = {start, len} in the original 'line'
+        // The KDD has exactly 41 or 42 columns
         const char *fields[43];
         int flens[43];
         int ncols = 0;
@@ -614,21 +578,21 @@ private:
             ++p;
         }
 
-        // Deve avere 41 (unlabeled) o 42 (labeled) colonne
+        // Must have 41 (unlabeled) or 42 (labeled) columns
         if (ncols < 41)
             return false;
 
-        // Helper lambda: leggi int dal campo i
+        // Helper lambda: read int from column i
         auto get_int = [&](int i) -> int
         {
             return std::stoi(std::string(fields[i], flens[i]));
         };
-        // Helper lambda: leggi float dal campo i
+        // Helper lambda: read float from column i
         auto get_flt = [&](int i) -> float
         {
             return std::stof(std::string(fields[i], flens[i]));
         };
-        // Helper lambda: leggi string dal campo i
+        // Helper lambda: read string from column i
         auto get_str = [&](int i) -> std::string
         {
             return std::string(fields[i], flens[i]);
@@ -678,11 +642,11 @@ private:
             rec.dst_host_rerror_rate = get_flt(39);
             rec.dst_host_srv_rerror_rate = get_flt(40);
 
-            // Label (colonna 41) — solo se presente E richiesta
+            // Label (column 41) — only if present and requested
             if (load_labels && ncols >= 42)
             {
                 std::string lbl = get_str(41);
-                // rimuovi punto finale se mancante (es. "normal" → "normal.")
+                // remove trailing period if missing (e.g., "normal" → "normal.")
                 if (!lbl.empty() && lbl.back() != '.')
                     lbl += '.';
                 rec.label = lbl;
@@ -701,7 +665,6 @@ private:
         return true;
     }
 
-    // ── Encoding categorico ───────────────────────────────────────────
     static int _encode(const std::string &val,
                        std::unordered_map<std::string, int> &map,
                        std::vector<std::string> &names)
@@ -726,7 +689,6 @@ private:
         }
     }
 
-    // ── Statistiche post-load ─────────────────────────────────────────
     void _print_stats() const
     {
         std::cout << "[KDDParser] Protocol types : " << protocol_names.size() << "\n";
@@ -736,7 +698,6 @@ private:
             std::cout << "[KDDParser] Label classes  : " << label_names.size() << "\n";
     }
 
-    // ── Timer ─────────────────────────────────────────────────────────
     using TP = std::chrono::time_point<std::chrono::high_resolution_clock>;
     static TP _now() { return std::chrono::high_resolution_clock::now(); }
     static double _elapsed(TP t0)
