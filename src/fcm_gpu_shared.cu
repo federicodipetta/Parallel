@@ -245,9 +245,9 @@ double fcm_gpu_run(const float *data, int N, int D, int K, float m,
     if (shared_bytes > (size_t)max_optin)
     {
         fprintf(stderr,
-                "[fcm_gpu] Attenzione: K*D=%d richiede %zu byte di shared memory, "
-                "ma il massimo disponibile su questa GPU e' %d byte. "
-                "Ricado sulla versione atomica semplice per i centroidi.\n",
+                "[fcm_gpu] Error: K*D=%d requires %zu bytes of shared memory, "
+                "but the maximum available on this GPU is %d bytes. "
+                "Falling back to the simple atomic version for the centroids.\n",
                 K * D, shared_bytes, max_optin);
         std::exit(1);
     }
