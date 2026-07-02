@@ -302,19 +302,19 @@ int main(int argc, char **argv)
         // if there is already a file append to it else create the header
         if (ftell(f) == 0)
         {
-            fprintf(f, "type,version,n_threads,n_blocks,N,D,K,m,max_iter,tol,seed,T_cpu,T_gpu,J_cpu,J_gpu,diff_rel,speedup\n");
+            fprintf(f, "type,version,n_threads,n_blocks,N,D,K,m,max_iter,tol,seed,iter_cpu,iter_gpu,T_cpu,T_gpu,J_cpu,J_gpu,diff_rel,speedup\n");
         }
 
         auto config_str = get_config_string(&config);
         printf("threads=%d, config=%s\n", config.NThreads, config_str.c_str());
-        fprintf(f, "%s,%s,%d,%d,%d,%d,%d,%d,%.2f,%d,%g,%u,%.2f,%.2f,%f,%f,%.6f,%.2f\n",
+        fprintf(f, "%s,%s,%d,%d,%d,%d,%d,%.2f,%d,%g,%u,%d,%d,%.2f,%.2f,%f,%f,%.6f,%.2f\n",
                 (config.type == TYPE::CPU ? "CPU" : "GPU"),
                 (config.version == VERSION::NORMAL ? "NORMAL" : config.version == VERSION::UNROLLED ? "UNROLLED"
                                                             : config.version == VERSION::SHARED     ? "SHARED"
                                                                                                     : "SHARED_UNROLLED"),
                 config.NThreads, 0,
-                N, D, K, K, m, max_iter, tol, seed,
-                t_cpu, t_gpu, J_cpu, J_gpu,
+                N, D, K, m, max_iter, tol, seed, 
+                iters_cpu, iters_gpu, t_cpu, t_gpu, J_cpu, J_gpu,
                 100.0 * std::fabs(J_cpu - J_gpu) / J_cpu,
                 t_cpu / t_gpu);
     }
