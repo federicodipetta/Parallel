@@ -61,33 +61,18 @@ __global__ void kernel_update_memberships(const float *__restrict__ dist,
     if (i >= N)
         return;
 
-    const float exponent = 2.0f / (m - 1.0f);
-
+    float exponent = 2.0f / (m - 1.0f);
     const float *di = dist + (size_t)i * K;
     float *ui = U + (size_t)i * K;
-
-    // Shared memory: ogni thread ha il proprio buffer di K float
-    extern __shared__ float spow[];
-
-    float *p = spow + threadIdx.x * K;
-
-    // Calcola una sola volta d^exponent
-    for (int j = 0; j < K; ++j)
-        p[j] = powf(di[j], exponent);
-
-    __syncthreads();
 
     for (int j = 0; j < K; ++j)
     {
         float sum = 0.0f;
-
         for (int kk = 0; kk < K; ++kk)
-            sum += p[j] / p[kk];
-
+            sum += powf(di[j] / di[kk], exponent);
         ui[j] = 1.0f / sum;
     }
 }
-
 // ---------------------------------------------------------------------------
 // Kernel 3a: accumulo (numeratore, denominatore) per il calcolo dei centroidi.
 //   num_j += u_ij^m * x_i      (per ogni dimensione d)
@@ -252,7 +237,6 @@ double fcm_gpu_run(const float *data, int N, int D, int K, float m,
 
     // --- setup shared memory per il kernel di accumulo centroidi (se richiesto) ---
     size_t shared_bytes = ((size_t)K * D + (size_t)K) * sizeof(float);
-    size_t shared = threads * K * sizeof(float);
     int device = 0;
     CUDA_CHECK(cudaGetDevice(&device));
     int max_optin = 0;
@@ -297,7 +281,7 @@ double fcm_gpu_run(const float *data, int N, int D, int K, float m,
 
         // --- update appartenenze ---
         kernel_compute_distances<<<blocksN, threads>>>(d_data, d_C, N, D, K, d_dist);
-        kernel_update_memberships<<<blocksN, threads, shared>>>(d_dist, N, K, m, d_U);
+        kernel_update_memberships<<<blocksN, threads>>>(d_dist, N, K, m, d_U);
 
         // --- check convergenza ---
         unsigned int zero_bits = 0;
